@@ -1,91 +1,84 @@
-// Theme + mobile nav script (paste ke js/script.js)
-(function(){
-  const body = document.documentElement; // toggling on root makes :root.light easy
+(function () {
+  'use strict';
+  const root = document.documentElement;
   const modeToggle = document.querySelector('.js-mode-toggle');
   const modeText = document.querySelector('.js-mode-toggle-text');
   const navToggle = document.querySelector('.nav-toggle');
   const nav = document.querySelector('.nav');
 
-  // Load saved theme
-  const saved = localStorage.getItem('kenzx-theme');
-  if (saved === 'light') body.classList.add('light');
-
-  function updateModeUI(){
-    const isLight = body.classList.contains('light');
-    if(modeText){
-      modeText.textContent = isLight ? 'Switch to dark' : 'Switch to light';
-    }
-    if(modeToggle){
-      modeToggle.setAttribute('aria-pressed', String(isLight));
-    }
+  /* ---- Theme ---- */
+  function updateModeUI() {
+    const isLight = root.classList.contains('light');
+    if (modeText) modeText.textContent = isLight ? 'Switch to dark' : 'Switch to light';
+    if (modeToggle) modeToggle.setAttribute('aria-pressed', String(isLight));
   }
   updateModeUI();
 
-  // Toggle theme
-  if(modeToggle){
+  if (modeToggle) {
     modeToggle.addEventListener('click', () => {
-      body.classList.toggle('light');
-      const isLight = body.classList.contains('light');
-      localStorage.setItem('kenzx-theme', isLight ? 'light' : 'dark');
+      root.classList.toggle('light');
+      try { localStorage.setItem('kenzx-theme', root.classList.contains('light') ? 'light' : 'dark'); } catch (e) {}
       updateModeUI();
     });
   }
 
-  // NAV toggle (mobile)
-  if(navToggle && nav){
-    navToggle.addEventListener('click', () => {
-      nav.classList.toggle('open');
-      const expanded = nav.classList.contains('open');
-      navToggle.setAttribute('aria-expanded', String(expanded));
-    });
-
-    // close nav when clicking outside (mobile)
-    document.addEventListener('click', (e) => {
-      if (!nav.contains(e.target) && !navToggle.contains(e.target) && nav.classList.contains('open')) {
-        nav.classList.remove('open');
-        navToggle.setAttribute('aria-expanded', 'false');
-      }
-    });
+  /* ---- Mobile nav ---- */
+  function closeNav() {
+    if (!nav) return;
+    nav.classList.remove('open');
+    if (navToggle) navToggle.setAttribute('aria-expanded', 'false');
   }
 
-  // Small enhancement: keyboard nav close (Escape)
-  document.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape') {
-      if (nav && nav.classList.contains('open')) {
-        nav.classList.remove('open');
-        if(navToggle) navToggle.setAttribute('aria-expanded','false');
-      }
-    }
-  });
-})();
+  if (navToggle && nav) {
+    navToggle.addEventListener('click', () => {
+      const open = nav.classList.toggle('open');
+      navToggle.setAttribute('aria-expanded', String(open));
+    });
+    document.addEventListener('click', (e) => {
+      if (!nav.contains(e.target) && !navToggle.contains(e.target)) closeNav();
+    });
+    nav.addEventListener('click', (e) => { if (e.target.closest('a')) closeNav(); });
+  }
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeNav(); });
 
-// Custom smooth scroll (lebih halus dari CSS bawaan)
-document.querySelectorAll('a[href^="#"]').forEach(link => {
-  link.addEventListener('click', function(e) {
-    const target = document.querySelector(this.getAttribute('href'));
-    if (target) {
+  /* ---- Smooth scroll ---- */
+  const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const easeInOutCubic = (t) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
+
+  document.querySelectorAll('a[href^="#"]').forEach((link) => {
+    link.addEventListener('click', function (e) {
+      const id = this.getAttribute('href');
+      if (id.length < 2) return;
+      const target = document.querySelector(id);
+      if (!target) return;
       e.preventDefault();
 
-      const targetPosition = target.getBoundingClientRect().top + window.pageYOffset;
-      const startPosition = window.pageYOffset;
-      const distance = targetPosition - startPosition - 60; // offset 60px biar ga ketutup header
-      const duration = 950; // durasi (ms) — bisa ubah jadi 1200 untuk lebih lambat
+      const startPos = window.pageYOffset;
+      const distance = target.getBoundingClientRect().top - 60; // header offset
+      if (reduceMotion) { window.scrollTo(0, startPos + distance); return; }
+
+      const duration = 950;
       let start = null;
-
-      function step(timestamp) {
-        if (!start) start = timestamp;
-        const progress = timestamp - start;
-        const scroll = easeInOutCubic(progress / duration) * distance + startPosition;
-        window.scrollTo(0, scroll);
-        if (progress < duration) window.requestAnimationFrame(step);
+      function step(ts) {
+        if (start === null) start = ts;
+        const p = Math.min((ts - start) / duration, 1);
+        window.scrollTo(0, startPos + easeInOutCubic(p) * distance);
+        if (p < 1) requestAnimationFrame(step);
       }
-
-      function easeInOutCubic(t) {
-        return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
-      }
-
-      window.requestAnimationFrame(step);
-    }
+      requestAnimationFrame(step);
+    });
   });
-});
 
+  /* ---- Reveal on scroll ---- */
+  const items = document.querySelectorAll('[data-reveal]');
+  if ('IntersectionObserver' in window) {
+    const io = new IntersectionObserver((entries) => {
+      entries.forEach((en) => {
+        if (en.isIntersecting) { en.target.classList.add('revealed'); io.unobserve(en.target); }
+      });
+    }, { threshold: 0.15 });
+    items.forEach((el) => io.observe(el));
+  } else {
+    items.forEach((el) => el.classList.add('revealed'));
+  }
+})();
